@@ -1,0 +1,24 @@
+[project]
+name = "invoice-auditor"
+version = "0.1.0"
+description = "An AI-powered invoice auditing tool with modular agents"
+authors = [
+    { name = "Your Name", email = "your.email@example.com" }
+]
+dependencies = [
+    "fastapi==0.121.1",
+    "pydantic==2.12.4",
+    "uvicorn==0.38.0",
+    "watchdog==6.0.0"
+    # Add other core dependencies like openai, langchain, langgraph, pandas, etc. here
+]
+requires-python = ">=3.9"
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.pytest.ini_options]
+pythonpath = [
+    "src"
+]
