@@ -1,0 +1,37 @@
+
+    <html>
+    <head>
+        <title>Invoice Audit Report</title>
+        <style>
+            body { font-family: sans-serif; margin: 2em; }
+            .report { border: 1px solid #eee; box-shadow: 0 2px 5px rgba(0,0,0,0.1); padding: 20px; border-radius: 8px; }
+            h1, h2, h3 { color: #333; }
+            .status-approve { color: #28a745; font-weight: bold; }
+            .status-manual-review { color: #fd7e14; font-weight: bold; }
+            .status-reject { color: #dc3545; font-weight: bold; }
+            ul { list-style-type: square; padding-left: 20px; }
+            hr { border: 0; border-top: 1px solid #eee; margin: 20px 0; }
+        </style>
+    </head>
+    <body>
+        <h1>Invoice Audit Report</h1>
+        <div class="report">
+            <h2>File: /Users/parveshbhardwaj/Documents/AI-Masters/invoice-auditor/data/incoming/INV_EN_001.pdf</h2>
+            <p><strong>Recommendation:</strong> <span class="status-manual-review">Manual Review</span></p>
+            <hr>
+            <h3>Extracted Information</h3>
+            <ul>
+                <li><strong>Vendor:</strong> Global Logistics Ltd</li>
+                <li><strong>Invoice Number:</strong> INV-1001</li>
+                <li><strong>Total Amount:</strong> USD1617.0</li>
+            </ul>
+            <h3>Discrepancy Summary</h3>
+            No discrepancies found.
+            <h3>Missing Field List</h3>
+            <ul><li>Missing required header field: invoice_no</li><li>Missing required header field: invoice_date</li><li>Missing required header field: vendor_id</li></ul>
+            <h3>Translation Confidence</h3>
+            <p>N/A</p>
+        </div>
+    </body>
+    </html>
+    

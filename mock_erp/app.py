@@ -73,11 +73,11 @@ def get_all_vendors():
     """Get all vendors."""
     return load_json_data('vendors.json')
 
-@app.get("/api/vendors/{vendor_id}", response_model=Vendor)
-def get_vendor_by_id(vendor_id: str):
+@app.get("/api/vendors/{vendor_name}", response_model=Vendor)
+def get_vendor_by_id(vendor_name: str):
     """Get a specific vendor by vendor_id."""
     data = load_json_data('vendors.json')
-    vendor = next((v for v in data if v['vendor_id'] == vendor_id), None)
+    vendor = next((v for v in data if v['vendor_name'] == vendor_name), None)
     if not vendor:
         raise HTTPException(status_code=404, detail="Vendor not found")
     return vendor
@@ -113,6 +113,56 @@ def get_po_by_id(po_number: str):
     if not po:
         raise HTTPException(status_code=404, detail="Purchase Order not found")
     return po
+
+# Dummy data, this has to be deleted later
+
+# Define the sample data within your application
+SAMPLE_INVOICE_DATA = [
+  {
+    "invoice_file_name": "invoice_file_A",
+    "vendor_name": "Tech Solutions Inc.",
+    "invoice_date": "2024-10-15",
+    "total_bill": 1250.75
+  },
+  {
+    "invoice_file_name": "invoice_file_A",
+    "vendor_name": "Office Supplies Co.",
+    "invoice_date": "2024-10-18",
+    "total_bill": 89.20
+  },
+  {
+    "invoice_file_name": "invoice_file_A",
+    "vendor_name": "Cleaning Services LLC",
+    "invoice_date": "2024-10-20",
+    "total_bill": 450.00
+  },
+  {
+    "invoice_file_name": "invoice_file_B",
+    "vendor_name": "Consulting Partners",
+    "invoice_date": "2024-11-01",
+    "total_bill": 5500.00
+  },
+  {
+    "invoice_file_name": "invoice_file_B",
+    "vendor_name": "Travel Agency",
+    "invoice_date": "2024-11-05",
+    "total_bill": 320.50
+  },
+  {
+    "invoice_file_name": "invoice_file_C",
+    "vendor_name": "Cloud Providers Inc.",
+    "invoice_date": "2024-11-10",
+    "total_bill": 945.10
+  }
+]
+
+@app.get("/invoices")
+def get_invoices():
+    """
+    Returns the structured sample invoice data as a JSON response.
+    """
+    return SAMPLE_INVOICE_DATA
+# Delete Till here
 
 
 # Run the Application

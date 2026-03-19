@@ -2,15 +2,39 @@
 from src.monitoring.invoice_monitor import InvoiceMonitor # Assuming this uses the global queue approach
 from src.langgraph_workflows.invoice_auditor_workflow import InvoiceAuditorWorkflow
 from src.agents.states.invoice_state import InvoiceProcessingState
+from langgraph.graph import StateGraph
 import os
 import queue
 import asyncio
+import threading
+from src.langgraph_api.api import start_fastapi_server
+import uuid
+from src.db import DBManager , DBAdapter
+import traceback
+import time
+
 
 # A thread-safe queue to store detected file paths
 detected_files_queue = queue.Queue()
 
+# Define a dedicated async function to run the workflow task safely
+async def run_workflow_task(app, input_data, config):
+    """Helper function to run a single workflow and handle its results/errors safely."""
+    try:
+        # Await the full execution of the workflow
+        result = await app.ainvoke(input_data, config=config)
+        # Check if the process finished or paused (interrupt occurred)
+        if result.get('__interrupt__'):
+            print(f"[Async Main Helper] Workflow {config['configurable']['thread_id']} PAUSED for review.")
+        else:
+            print(f"[Async Main Helper] Workflow {config['configurable']['thread_id']} FINISHED. Status: {result.get('status')}")
+    except Exception as e:
+        # Print errors that occur during the workflow's run time
+        print(f"[Async Main Helper] Error during workflow invocation for {config['configurable']['thread_id']}: {e}")
+        traceback.print_exc()
+
 # Define the main application logic as an asynchronous function
-async def main_app_async():
+def monitor_langgraph_trigger(dp_adapter : DBAdapter, workflow_instance: StateGraph):
     
     watch_dir = r'./data/incoming' 
 
@@ -26,11 +50,7 @@ async def main_app_async():
     if observer_instance is None:
         print("Failed to start the invoice monitor. Exiting.")
         return
-
-    # Initialize the LangGraph Invoice Auditor Workflow
-    invoice_auditor_workflow = InvoiceAuditorWorkflow()
-    built_workflow = invoice_auditor_workflow.build_workflow()
-   
+ 
     try:
         print("\nMain application loop (async) is running. Waiting for files in the queue...")
         
@@ -43,54 +63,94 @@ async def main_app_async():
                 # Check the synchronous queue without blocking the event loop
                 new_file_path = detected_files_queue.get_nowait() 
                 
-                print(f"[Async Main] Retrieved file path from queue: {new_file_path}")
+                print(f"[Sync Main] Retrieved file path from queue: {new_file_path}")
 
                 # Prepare input data as a dictionary
                 input_data = {"invoice_path": new_file_path, "status": "pending"}
 
-                # Create an asynchronous task for this workflow invocation
-                # This task immediately starts running concurrently with other I/O operations
-                task = asyncio.create_task(built_workflow.ainvoke(input_data))
-                pending_tasks.add(task)
+                # Generate a unique thread ID for this new invoice process
+                thread_id = str(uuid.uuid4()) 
+                # Create the configuration dictionary required by the checkpointer
+                config = {"configurable": {"thread_id": thread_id}}
+
+                print(f"[Sync Main] Starting workflow for thread_id: {thread_id} with workflow_instance: {workflow_instance}")
+                print(f"[Sync Main] Workflow Instance App: {workflow_instance.get_graph()}")
+
+                result = workflow_instance.invoke(input_data,config=config)
+                # Check for pause manually if needed
+                if result.get('__interrupt__'):
+                     print(f"[Sync Main] Workflow {thread_id} PAUSED for review.")
+                    #  print(f"[Sync Main] Current paused threads: {workflow_instance.app.checkpointer.list(config=config)}")
+                     print(f"[Sync Main] Result details:")
+                     print(f"interrupt : {result['__interrupt__']}")
+                else:
+                     print(f"[Sync Main] Workflow {thread_id} FINISHED. Status: {result.get('status')}")
+                
+                print(f"state before pause: {result.get('__state__')}")
+                print(f"invoice_path: {result.get('invoice_path')}")
+                print(f"status: {result.get('status')}")
+                print(f"validation_report: {result.get('validation_report')}")
+                print(f"translation_confidence: {result.get('translation_confidence')}")
+                print(f"language: {result.get('language')}")
+                print(f"missing_fields: {result.get('missing_fields')}")
+                print(f"discrepancy_summary: {result.get('discrepancy_summary')}")
+                print(f"extracted_data: {result.get('extracted_data')}")
+                print(f" result type :{type(result)}")
+
+                print(f" result : {result}")
+
+                dp_adapter.process_and_save_extracted_data(result,thread_id)
         
             except queue.Empty:
-                pass # No new files, continue loop
-
-            # Process completed tasks ---
-            if pending_tasks:
-                # Use asyncio.wait to check which tasks are done without blocking indefinitely
-                # Setting a small timeout allows the loop to go back to checking the queue
-                done, pending_tasks = await asyncio.wait(
-                    pending_tasks, 
-                    timeout=0.1, 
-                    return_when=asyncio.FIRST_COMPLETED
-                )
-                
-                for task in done:
-                    # Await the result of the finished task (handles potential exceptions raised within the task)
-                    result = await task 
-                    print(f"[Async Main] A workflow task finished. Result status: {result['status']}")
-
-            # Yield control back to the event loop frequently
-            await asyncio.sleep(0.01) 
+                    time.sleep(0.01) # Sleep briefly to prevent busy looping
+            except Exception as e:
+                traceback.print_exc()
+                print(f"[Sync Main] Error during workflow invocation: {e}")
 
     except KeyboardInterrupt:
         print("\nProgram stopped by user. Shutting down observer.")
     except Exception as e:
+        traceback.print_exc()
         print(f"An unexpected error occurred: {e}")
     finally:
         # Ensure the observer is cleanly shut down when the main program exits
-        observer_instance.stop()
-        observer_instance.join()
+        # observer_instance.stop()
+        # observer_instance.join()
+        invoice_monitor.stop() 
+        invoice_monitor.join()
         # Cancel any remaining pending async tasks
         for task in pending_tasks:
             task.cancel()
 
 
 if __name__ == "__main__":
-    # This is the synchronous entry point that starts the asyncio event loop
+
+    # Initialize the DBManager instance
+    db_adapter = DBAdapter(DBManager(db_path="./invoice_auditor.db"))
+
+    invoice_workflow_manager = InvoiceAuditorWorkflow(db_adapter=db_adapter)
+    workflow_instance = invoice_workflow_manager.build_workflow()
+
+
+    # Start the FastAPI server in a separate *background thread*
+    print("Starting FastAPI server in background thread...")
+    # Call the imported function, passing the manager instance and the compiled app instance
+    api_thread = threading.Thread(
+        target=lambda: start_fastapi_server(db_adapter,workflow_instance),
+        daemon=True # To ensure the thread stops when the main process stops
+    )
+    api_thread.start()
+    print(f"FastAPI server started in background thread.")
+
     try:
-        asyncio.run(main_app_async())
-    except KeyboardInterrupt:
-        # Handle cases where Ctrl+C is pressed right at the start
+        # Run the monitor
+        print("Starting Monitor and LangGraph integration...")
+        monitor_langgraph_trigger(db_adapter,workflow_instance)
+
+    except (KeyboardInterrupt, SystemExit):
         print("Program exit requested.")
+    finally:
+        # Ensure the monitor's database connection is closed cleanly
+        print("Closing monitor database connection...")
+        db_adapter.close_adapter_connection()
+        print("Monitor database connection closed.")

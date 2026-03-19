@@ -15,18 +15,19 @@ class FileMonitor(FileSystemEventHandler):
     """
     def on_created(self, event):
         # We only care about files, not directory creation events
-        if not event.is_directory:
-            full_path = os.path.abspath(event.src_path)
-            # Wait briefly to ensure the file handle is released and writing is likely complete
-            is_file_stable = self.wait_for_file_completion(full_path)
-
-            if is_file_stable:
-                # Only put the path in the queue if the file is confirmed stable/complete
-                self.detected_files_queue.put(full_path)
-                print(f"New or overwritten file detected: {full_path}")
-            else:
-                # Log that we skipped the file because it was deleted during the copy process
-                print(f"[Skipped] File was deleted during writing: {full_path}")
+        # if not event.is_directory:
+        full_path = os.path.abspath(event.src_path)
+        print(f"Detected new file creation: {full_path}")
+        # Wait briefly to ensure the file handle is released and writing is likely complete
+        is_file_stable = self.wait_for_file_completion(full_path)
+        extension = os.path.splitext(full_path)[1]
+        if is_file_stable and extension.lower() in ['.pdf', '.png', '.jpg', '.jpeg', '.tiff', '.bmp', '.docx']:
+            # Only put the path in the queue if the file is confirmed stable/complete and matches supported types
+            self.detected_files_queue.put(full_path)
+            print(f"New or overwritten file detected: {full_path}")
+        else:
+            # Log that we skipped the file because it was deleted during the copy process
+            print(f"[Skipped] File was deleted during writing: {full_path}")
             
 
     def wait_for_file_completion(self, filepath):
@@ -59,6 +60,7 @@ class InvoiceMonitor():
     def __init__(self,path_to_watch,detected_files_queue):
         self.path_to_watch = path_to_watch
         self.detected_files_queue = detected_files_queue
+        self.observer = None
 
     def start_invoice_monitor(self):
         """
@@ -70,11 +72,17 @@ class InvoiceMonitor():
             return None
         
         file_monitor = FileMonitor(self.detected_files_queue)
-        observer = Observer()
-        # Schedule the monitor for the path, recursive=False means only the specified folder is monitored
-        observer.schedule(file_monitor, self.path_to_watch, recursive=False)
+        self.observer = Observer()
+        # Schedule the monitor for the path, recursive=True means all sub folders are monitored
+        self.observer.schedule(file_monitor, self.path_to_watch, recursive=True)
         
         # Start the observer in its own thread
-        observer.start()
+        self.observer.start()
         print(f"Invoice monitoring incoming folder ... : {os.path.abspath(self.path_to_watch)} (Press Ctrl+C to stop)")
-        return observer
+        return self.observer
+    
+    def stop(self):
+        if self.observer: self.observer.stop()
+
+    def join(self):
+        if self.observer: self.observer.join()

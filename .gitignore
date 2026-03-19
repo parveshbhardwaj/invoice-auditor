@@ -1,0 +1,7 @@
+.env
+invoice_auditor.db*
+src/agents/__pycache__/
+src/agents/rag_agents/__pycache__/
+src/db/__pycache__/
+src/ui/__pycache__/
+src/langgraph_workflows/__pycache__/
